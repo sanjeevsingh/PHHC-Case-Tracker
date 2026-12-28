@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "PHHC Case Tracker",
+    "slug": "phhc-case-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F7FB",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.phhccasetracker"
+    },
+    "android": {
+      "package": "com.example.phhccasetracker",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B2545",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "name": "PHHC Case Tracker",
+      "shortName": "PHHC Cases",
+      "themeColor": "#0B2545",
+      "backgroundColor": "#F4F7FB",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
