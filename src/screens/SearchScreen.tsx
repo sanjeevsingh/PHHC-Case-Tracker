@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -173,12 +173,12 @@ export function SearchScreen({
                 <TextInput
                   value={caseNo}
                   onChangeText={(txt) => {
-                    setCaseNo(txt.replace(/[^\dA-Za-z/-]/g, ''));
+                    setCaseNo(txt.toUpperCase());
                     if (inlineError) setInlineError(null);
                   }}
                   placeholder="Case No."
                   placeholderTextColor={colors.textMuted}
-                  keyboardType="number-pad"
+                  keyboardType="default"
                   style={styles.input}
                   returnKeyType="search"
                   onSubmitEditing={handleSearchPress}
@@ -666,3 +666,26 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,1 @@
+Never use PowerShell, sed, or terminal commands to read, search, or modify code files. Always use the built-in read_file, replace_in_file, and write_to_file tools for all file edits.

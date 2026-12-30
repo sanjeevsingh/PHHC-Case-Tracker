@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useState } from 'react';
 import {
   Platform,
   StatusBar as RNStatusBar,
@@ -36,11 +36,13 @@ import { SearchScreen } from './screens/SearchScreen';
 import { MyCasesScreen } from './screens/MyCasesScreen';
 import { DiaryScreen } from './screens/DiaryScreen';
 import { PortalScreen } from './screens/PortalScreen';
+import { NativePortalView } from './components/NativePortalView';
+
 
 const HEADER_META: Record<AppTab, { title: string; subtitle: string }> = {
   search: {
     title: 'Case Status Search',
-    subtitle: 'Chandigarh • Official Portal Companion',
+    subtitle: 'Chandigarh â€¢ Official Portal Companion',
   },
   cases: {
     title: 'My Saved Cases',
@@ -73,6 +75,8 @@ export default function App() {
   const [cases, setCases] = useState<SavedCase[]>([]);
   const [history, setHistory] = useState<SearchHistoryItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
+
+  const [isBackgroundUpdating, setIsBackgroundUpdating] = useState(false);
 
   const [activeLookup, setActiveLookup] = useState<ActiveLookup>({
     searchTab: 'case-no',
@@ -129,16 +133,17 @@ export default function App() {
     let isCancelled = false;
 
     const processQueue = async () => {
+      setIsBackgroundUpdating(true);
       for (const [index, c] of cases.entries()) {
         if (isCancelled) break;
-        console.log(`[AutoUpdate] (${index + 1}/${cases.length}) Triggering extraction for Case: ${c.caseType} ${c.caseNo}/${c.year}`);
+        console.log(`[AutoUpdate] (${index + 1}/${cases.length}) Processing case: ${c.caseNo}`);
         
-        // This triggers the extraction mechanism
-        handleCheckSavedCase(c);
+        handleCheckSavedCase(c, true);
         
-        // Wait between processing cases to avoid overloading
-        await new Promise(resolve => setTimeout(resolve, 8000));
+        // Wait between processing cases to allow for extraction
+        await new Promise(resolve => setTimeout(resolve, 10000));
       }
+      setIsBackgroundUpdating(false);
       console.log(`[AutoUpdate] Background update queue completed.`);
     };
 
@@ -185,7 +190,7 @@ export default function App() {
       caseType: string;
       caseNo: string;
       year: string;
-    }) => {
+    }, isAuto = false) => {
       recordHistory(params);
       setActiveLookup({
         searchTab: params.searchTab,
@@ -196,9 +201,16 @@ export default function App() {
       });
 
       // Switch immediately so clipboard permissions/latency never block navigation.
-      setActiveTab('portal');
+      console.log(`[AutoUpdate] handleCheckOnPortal called with isAuto=${isAuto}, params=${JSON.stringify(params)}`);
+      if (!isAuto) {
+        setActiveTab('portal');
+      }
 
-      if (params.searchTab === 'case-no' && params.caseNo) {
+      if (isAuto) {
+        setExtractTrigger((n) => n + 1);
+      }
+
+      if (!isAuto && params.searchTab === 'case-no' && params.caseNo) {
         notify(`Opening official portal (${params.caseType} ${params.caseNo}/${params.year})`);
         Clipboard.setStringAsync(params.caseNo)
           .then((ok) => {
@@ -209,10 +221,8 @@ export default function App() {
               );
             }
           })
-          .catch(() => {
-            // Clipboard may be blocked on non-HTTPS HTTP origins; user can still copy manually.
-          });
-      } else {
+          .catch(() => {});
+      } else if (!isAuto) {
         notify('Opening official PHHC portal');
       }
     },
@@ -220,23 +230,23 @@ export default function App() {
   );
 
   const handleCheckSavedCase = useCallback(
-    (item: SavedCase) => {
+    (item: SavedCase, isAuto = false) => {
       const nowIso = new Date().toISOString();
       setCases((prev) =>
         prev.map((c) =>
           c.id === item.id ? { ...c, lastCheckedAt: nowIso, updatedAt: nowIso } : c
         )
       );
+      console.log(`[AutoUpdate] Checking saved case on portal: ${item.caseType} ${item.caseNo}/${item.year}, isAuto=${isAuto}`);
       handleCheckOnPortal({
         searchTab: 'case-no',
         caseType: item.caseType,
         caseNo: item.caseNo,
         year: item.year,
-      });
+      }, isAuto);
     },
     [handleCheckOnPortal]
   );
-
   const openCreateModal = (prefill?: Partial<SavedCase>) => {
     setFormMode('create');
     setEditingId(null);
@@ -251,8 +261,9 @@ export default function App() {
     setFormVisible(true);
   };
 
-  const handleExtractResult = useCallback(
-    (extracted: ExtractedPortalCase) => {
+    const handleExtractResult = useCallback(
+    (extracted: ExtractedPortalCase, isAuto = false) => {
+      console.log(`[AutoUpdate] HandleExtractResult isAuto=${isAuto}, caseType=${extracted.caseType}, caseNo=${extracted.caseNo}`);
       const nowIso = new Date().toISOString();
 
       // Check if we have enough data to identify the case
@@ -267,11 +278,9 @@ export default function App() {
             c.year === extracted.year
         );
         if (existing) {
-          
           const updatedExisting = {
             ...existing,
             ...extracted,
-            // Preserve existing title and notes - overriding the extracted values with local ones
             title: existing.title,
             notes: existing.notes || [],
             status: (extracted.status?.split(' ')[0] as CaseStatus) || existing.status,
@@ -279,47 +288,50 @@ export default function App() {
             lastCheckedAt: nowIso,
             updatedAt: nowIso,
           };
-          openEditModal(updatedExisting as SavedCase);
-          notify('Case details updated from portal');
+
+          if (isAuto) {
+            // Background update: update automatically without showing modal
+            setCases((prev) =>
+              prev.map((c) => (c.id === existing.id ? (updatedExisting as SavedCase) : c))
+            );
+            notify('Case updated automatically');
+          } else {
+            openEditModal(updatedExisting as SavedCase);
+            notify('Case details updated from portal');
+          }
           return;
-        } else {
         }
       }
 
       // If no existing case or minimal data, open create modal with whatever we have
-      const newCaseData = {
-        caseType: extracted.caseType || activeLookup.caseType || 'CWP',
-        caseNo: extracted.caseNo || activeLookup.caseNo || '',
-        year: extracted.year || activeLookup.year || '2026',
-        title: extracted.title || '',
-        petitioner: extracted.petitioner || '',
-        respondent: extracted.respondent || '',
-        advocate: extracted.advocate || '',
-        status: (extracted.status?.split(' ')[0] as CaseStatus) || 'PENDING',
-        statusRaw: extracted.status || undefined,
-        diaryNo: extracted.diaryNo || '',
-        registrationDate: extracted.registrationDate || '',
-        category: extracted.category || '',
-        respondentAdvocate: extracted.respondentAdvocate || '',
-        district: extracted.district || '',
-        listType: extracted.listType || '',
-        finalOrderUploadedOn: extracted.finalOrderUploadedOn || '',
-        cnrNo: extracted.cnrNo || '',
-        nextHearingDate: extracted.nextHearingDate || '',
-        courtRoom: extracted.courtRoom || '',
-        notes: [] as any,
-        lastCheckedAt: nowIso,
-        updatedAt: nowIso,
-      };
-
-      openCreateModal(newCaseData);
-      if (hasIdentity) {
-        notify('Case details extracted from portal');
-      } else {
-        notify('Manual entry: Portal extraction returned no results.');
+      if (!isAuto) {
+        const newCaseData = {
+          caseType: extracted.caseType || activeLookup.caseType || 'CWP',
+          caseNo: extracted.caseNo || activeLookup.caseNo || '',
+          year: extracted.year || activeLookup.year || '2026',
+          title: extracted.title || '',
+          respondent: extracted.respondent || '',
+          advocate: extracted.advocate || '',
+          status: (extracted.status?.split(' ')[0] as CaseStatus) || 'PENDING',
+          statusRaw: extracted.status || undefined,
+          diaryNo: extracted.diaryNo || '',
+          registrationDate: extracted.registrationDate || '',
+          category: extracted.category || '',
+          respondentAdvocate: extracted.respondentAdvocate || '',
+          district: extracted.district || '',
+          listType: extracted.listType || '',
+          finalOrderUploadedOn: extracted.finalOrderUploadedOn || '',
+          cnrNo: extracted.cnrNo || '',
+          nextHearingDate: extracted.nextHearingDate || '',
+          courtRoom: extracted.courtRoom || '',
+          notes: [] as any,
+          lastCheckedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        openCreateModal(newCaseData);
       }
     },
-    [cases, openEditModal, openCreateModal, notify, activeLookup]
+    [cases, openEditModal, openCreateModal, notify, activeLookup, setCases]
   );
 
   const handleSaveCase = (
@@ -447,9 +459,6 @@ export default function App() {
               <PortalScreen
                 activeLookup={activeLookup}
                 onSaveResult={() => {
-                  // If we already have the case identified, or we want to allow manual creation, 
-                  // we should not rely solely on extraction.
-                  
                   const existing = cases.find(
                     (c) =>
                       c.caseType.toUpperCase() ===
@@ -457,7 +466,6 @@ export default function App() {
                       c.caseNo === (activeLookup.caseNo || '') &&
                       c.year === (activeLookup.year || '')
                   );
-
 
                   // Trigger automatic extraction for enrichment, but don't block the modal
                   notify('Extracting case details...');
@@ -476,7 +484,7 @@ export default function App() {
                   }
                 }}
                 onNotify={notify}
-                onExtractResult={handleExtractResult}
+                onExtractResult={(data) => handleExtractResult(data, false)}
                 extractTrigger={extractTrigger}
               />
             ) : null}
@@ -497,7 +505,13 @@ export default function App() {
                   <TouchableOpacity
                     key={nav.id}
                     style={styles.navItem}
-                    onPress={() => setActiveTab(nav.id)}
+                    onPress={() => {
+                      if (nav.id === 'portal') {
+                         // Reset activeLookup when navigating to portal tab so it doesn't autofill
+                         setActiveLookup({ searchTab: 'case-no', url: PHHC_CASE_NO_URL });
+                      }
+                      setActiveTab(nav.id);
+                    }}
                     activeOpacity={0.75}
                   >
                     <View
@@ -525,6 +539,21 @@ export default function App() {
               })}
             </View>
           </SafeAreaView>
+          {isBackgroundUpdating ? (
+            <View style={{ position: 'absolute', width: 0, height: 0, opacity: 0 }}>
+              <NativePortalView
+                initialUrl={activeLookup.url || PHHC_CASE_NO_URL}
+                currentUrl={activeLookup.url || PHHC_CASE_NO_URL}
+                onUrlChange={() => {}}
+                onOpenExternal={() => {}}
+                onExtractResult={(data) => handleExtractResult(data, true)}
+                extractTrigger={extractTrigger}
+              />
+            </View>
+          ) : null}
+
+
+
 
           <CaseFormModal
             visible={formVisible}
@@ -600,3 +629,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+
+
+
+
+
+
+

@@ -9,7 +9,10 @@
     "backgroundColor": "#F4F7FB",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.example.phhccasetracker"
+      "bundleIdentifier": "com.example.phhccasetracker",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.example.phhccasetracker",
@@ -27,6 +30,11 @@
       "themeColor": "#0B2545",
       "backgroundColor": "#F4F7FB",
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "60242051-cecc-439c-9766-b55e666602b7"
+      }
     }
   }
 }

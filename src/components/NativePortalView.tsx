@@ -36,7 +36,8 @@ interface NativePortalViewProps {
   onStatusResult?: (statusText: string) => void;
   onOpenExternal: () => void;
   onAutofillResult?: (filled: string[], missed: string[]) => void;
-  onExtractResult?: (data: ExtractedPortalCase) => void;
+  isAuto?: boolean;
+  onExtractResult?: (data: ExtractedPortalCase, isAuto?: boolean) => void;
 }
 
 export function NativePortalView({
@@ -75,6 +76,8 @@ export function NativePortalView({
 
   const injectExtract = useCallback(() => {
     console.log('Injecting extract, URL:', currentUrl || initialUrl);
+    console.log('Injecting script into WebView. Current ref:', !!webViewRef.current);
+
     if (webViewRef.current) {
       webViewRef.current?.injectJavaScript(buildPhhcExtractionScript());
     }
@@ -97,12 +100,14 @@ export function NativePortalView({
   }, [autofillTrigger, injectAutofill]);
 
   useEffect(() => {
+    console.log('Extract trigger changed:', extractTrigger);
     if (extractTrigger > 0) {
       injectExtract();
     }
   }, [extractTrigger, injectExtract]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
+    console.log('Received message from WebView:', event.nativeEvent.data);
     try {
       const payload = JSON.parse(event.nativeEvent.data);
       if (payload && payload.type === 'phhc-autofill-result') {
@@ -112,7 +117,8 @@ export function NativePortalView({
       } else if (payload && payload.type === 'phhc-status-result') {
         onStatusResult?.(payload.statusText || '');
       } else if (payload && payload.type === 'phhc-extract-result') {
-        onExtractResult?.(payload.data || {});
+        // Pass 'true' for the second argument to indicate auto-extraction
+        onExtractResult?.(payload.data || {}, true);
       }
     } catch {
       // Ignore unrelated postMessage payloads from the webpage.
@@ -197,6 +203,10 @@ export function NativePortalView({
             onLoadStart={() => setLoading(true)}
             onLoadEnd={() => {
               setLoading(false);
+              // Auto-trigger extraction if we are on the status page
+              if (isPhhcCaseNoPage(currentUrl || initialUrl)) {
+                injectExtract();
+              }
               if (
                 !autoFilledOnceRef.current &&
                 autofillData?.caseNo &&
